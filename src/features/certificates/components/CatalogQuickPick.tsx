@@ -3,6 +3,7 @@ import { Check, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatDday } from "@/features/forecast/calc";
+import { examScheduleText } from "@/features/certificates/display";
 import { searchCertificates } from "@/features/certificates/search";
 import type { Certificate } from "@/types/database";
 
@@ -60,7 +61,7 @@ export function CatalogQuickPick({ certificates, today, pickedIds, onPick, onWri
                     <span className="font-semibold">{c.name}</span> {c.round}
                   </p>
                   <p className="text-xs text-muted-foreground tabular-nums">
-                    시험 {monthDay(c.exam_date)} · 접수 마감 {monthDay(c.apply_end)} ({formatDday(apply_dday)})
+                    {examScheduleText(c)} · {c.registration_verified === false ? "접수 일정 확인 필요" : `접수 마감 ${monthDay(c.apply_end)} (${formatDday(apply_dday)})`}
                   </p>
                 </div>
                 <Button type="button" size="sm" variant={picked ? "ghost" : "outline"} disabled={picked} onClick={() => onPick(c)}>

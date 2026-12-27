@@ -37,7 +37,7 @@ export function searchCertificates(certificates: Certificate[], query: string, t
       status,
       apply_dday: daysUntil(certificate.apply_end, today),
       exam_dday: daysUntil(certificate.exam_date, today),
-      selectable: status !== "closed",
+      selectable: status !== "closed" || Boolean(certificate.owner_id),
     };
     groups.set(certificate.name, [...(groups.get(certificate.name) ?? []), round]);
   }

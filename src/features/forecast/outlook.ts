@@ -49,14 +49,14 @@ export function nextWeekWith(weeks: Pick<WeekForecast, "week" | "level">[], week
 /** 내가 고른 자격증 중 시험일이 가장 가까운 것 (오늘 포함, 지난 시험은 빼요) */
 export function nextCertificateExam(
   userCertificates: Pick<UserCertificate, "certificate_id">[],
-  certificates: Pick<Certificate, "id" | "name" | "exam_date">[],
+  certificates: (Pick<Certificate, "id" | "name" | "exam_date" | "schedule_status" | "exam_end_date"> & Partial<Pick<Certificate, "owner_id">>)[],
   today: string,
-): { name: string; days: number } | null {
+): { name: string; days: number; userEntered?: boolean; examDate?: string } | null {
   const mine = new Set(userCertificates.map((u) => u.certificate_id));
   return (
     certificates
-      .filter((c) => mine.has(c.id))
-      .map((c) => ({ name: c.name, days: daysUntil(c.exam_date, today) }))
+      .filter((c) => mine.has(c.id) && (Boolean(c.owner_id) || !c.schedule_status || c.schedule_status === "verified") && !c.exam_end_date)
+      .map((c) => ({ name: c.name, days: daysUntil(c.exam_date, today), ...(c.owner_id ? { userEntered: true, examDate: c.exam_date } : {}) }))
       .filter((c) => c.days >= 0)
       .sort((a, b) => a.days - b.days)[0] ?? null
   );

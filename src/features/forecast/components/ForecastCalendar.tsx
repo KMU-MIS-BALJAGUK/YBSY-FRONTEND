@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { addDays, dailyForecast, TOTAL_WEEKS, WEEKDAY_LABELS, weekOf, type DayForecast, type Forecast, type ForecastInput } from "../calc";
+import { addDays, dailyForecast, daysUntil, formatDday, TOTAL_WEEKS, WEEKDAY_LABELS, weekOf, type DayForecast, type Forecast, type ForecastInput } from "../calc";
 import { CERT_EVENT_LABEL, CERT_EVENT_SHORT, monthsBetween, type CertEvent, type CertEventKind } from "../calendar-events";
 import { formatDuration, WEATHER_STYLE } from "../weather";
 
@@ -25,6 +25,12 @@ type Props = {
 };
 
 /** 자격증 일정 표시 색 — 시험은 자격증 색(보라), 접수 마감은 빨강, 접수 시작은 파랑 */
+function eventSuffix(event: CertEvent, today: string): string {
+  if (!event.userEntered) return "";
+  const days = daysUntil(event.date, today);
+  return ` (직접 입력 · ${days < 0 ? "시험일 지남" : formatDday(days)})`;
+}
+
 const EVENT_STYLE: Record<CertEventKind, { chip: string; dot: string }> = {
   exam: { chip: "bg-[#7c3aed] text-white", dot: "bg-[#7c3aed]" },
   apply_end: { chip: "bg-card text-storm ring-1 ring-storm/40", dot: "bg-storm" },
@@ -207,6 +213,7 @@ export function ForecastCalendar({ forecast, input, semesterStart, midtermWeek, 
                     events={eventsByDate.get(date) ?? []}
                     dim={monthOf(date) !== month}
                     isToday={date === today}
+                    todayDate={today}
                     selectedWeek={selected}
                   />
                 );
@@ -227,8 +234,8 @@ export function ForecastCalendar({ forecast, input, semesterStart, midtermWeek, 
                   {Number(e.date.slice(5, 7))}/{dayNumber(e.date)}
                 </span>
                 <span className={cn("size-2 shrink-0 rounded-full", EVENT_STYLE[e.kind].dot)} aria-hidden="true" />
-                <span className="min-w-0 truncate">
-                  <span className="font-medium">{e.name}</span> {e.round} {CERT_EVENT_LABEL[e.kind]}
+                <span className="min-w-0 flex-1 break-all">
+                  <span className="font-medium">{e.name}</span> {e.round} {CERT_EVENT_LABEL[e.kind]}{eventSuffix(e, today)}
                 </span>
               </li>
             ))}
@@ -258,6 +265,7 @@ function DayCell({
   events,
   dim,
   isToday,
+  todayDate,
   selectedWeek,
 }: {
   date: string;
@@ -267,6 +275,7 @@ function DayCell({
   events: CertEvent[];
   dim: boolean;
   isToday: boolean;
+  todayDate: string;
   selectedWeek: boolean;
 }) {
   // 맑음·흐림·폭풍은 주 단위로만 (10/27) — 날짜 칸은 그 주 색, 숫자는 그날 할 공부 시간
@@ -276,7 +285,7 @@ function DayCell({
     `${m}월 ${d}일`,
     style ? `그 주 ${style.label}` : "학기 밖",
     day ? `할 공부 ${formatDuration(day.hours)}` : null,
-    ...events.map((e) => `${e.name} ${CERT_EVENT_LABEL[e.kind]}`),
+    ...events.map((e) => `${e.name} ${CERT_EVENT_LABEL[e.kind]}${eventSuffix(e, todayDate)}`),
     "하루 할 일 보기",
   ]
     .filter(Boolean)
@@ -305,7 +314,7 @@ function DayCell({
           <span className="hidden min-w-0 gap-0.5 sm:grid">
             {events.slice(0, 2).map((e) => (
               <span key={`${e.kind}-${e.name}-${e.round}`} className={cn("truncate rounded px-1 text-[10px] leading-4 font-semibold", EVENT_STYLE[e.kind].chip)}>
-                {CERT_EVENT_SHORT[e.kind]} {e.name}
+                {CERT_EVENT_SHORT[e.kind]}{e.userEntered ? "(직접 입력)" : ""} {e.name}
               </span>
             ))}
             {events.length > 2 ? <span className="text-[10px] leading-3 text-muted-foreground">+{events.length - 2}</span> : null}

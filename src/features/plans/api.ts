@@ -1,10 +1,9 @@
 // 계획 데이터 훅 (F-02) — 목록·추가·수정·삭제. 화면은 이 훅만 쓰고 supabase 를 직접 부르지 않습니다.
 // 저장·수정·삭제하면 목록 캐시가 바뀌어 useForecastData 의 예보 그래프도 바로 다시 계산됩니다 (FR-02-3, FR-02-4).
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/lib/supabase";
+import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/features/auth/auth-context";
-import type { Json, Plan, PlanLoadLevel, PlanPriority, PlanType } from "@/types/database";
-import { weeksFromDates } from "@/features/forecast/calc";
+import type { Plan, PlanLoadLevel, PlanPriority, PlanType } from "@/types/database";
 import { MAX_PLANS } from "./defaults";
 
 /**
@@ -41,6 +40,40 @@ export interface OnboardingCertificateInput {
   study_hours: number;
 }
 
+interface PlanResponse {
+  id: number; title: string; type: string; credits: number | null; loadLevel: string;
+  startWeek: number; endWeek: number; hoursPerWeek: number; startDate: string | null;
+  endDate: string | null; priority: string; categoryId: number | null; noExam: boolean;
+  examOnly: string | null; studyDays: number[] | null; stoppedAt: string | null;
+  createdAt?: string | null; updatedAt?: string | null;
+}
+
+export function toPlan(row: PlanResponse, userId: string): Plan {
+  const stopped = row.stoppedAt ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(row.stoppedAt)) : null;
+  return { id: String(row.id), user_id: userId, semester_id: "", created_at: row.createdAt ?? "", updated_at: row.updatedAt ?? "",
+    title: row.title, type: row.type, credits: row.credits, load_level: row.loadLevel,
+    start_week: row.startWeek, end_week: row.endWeek, hours_per_week: row.hoursPerWeek,
+    start_date: row.startDate, end_date: row.endDate, priority: row.priority,
+    category_id: row.categoryId == null ? null : String(row.categoryId), no_exam: row.noExam,
+    exam_only: row.examOnly, study_days: row.studyDays, stopped_at: stopped };
+}
+
+export function planRequest(input: PlanInput) {
+  const value = clean(input);
+  return { title: value.title, type: value.type, credits: value.credits, loadLevel: value.load_level,
+    startWeek: value.start_week, endWeek: value.end_week, startDate: value.start_date, endDate: value.end_date,
+    hoursPerWeek: value.hours_per_week, priority: value.priority,
+    categoryId: value.category_id == null ? null : Number(value.category_id),
+    noExam: value.no_exam, examOnly: value.exam_only, studyDays: value.study_days };
+}
+
+export function onboardingRequest(input: { plans: PlanInput[]; certificates: OnboardingCertificateInput[] }) {
+  return { plans: input.plans.map(planRequest), certificates: input.certificates.map((c) => ({
+    certificateId: c.certificate_id == null ? null : Number(c.certificate_id), name: c.name,
+    examDate: c.exam_date, prepWeeks: c.prep_weeks, studyHours: c.study_hours,
+  })) };
+}
+
 export const planKeys = {
   all: (userId: string) => ["plans", userId] as const,
 };
@@ -67,8 +100,9 @@ export function toPlanMessage(error: unknown): string {
   if (error instanceof PlanLimitError) return error.message;
   if (error instanceof TypeError) return "서버에 연결하지 못했어요. 인터넷 연결을 확인하세요.";
   const code = (error as { code?: string } | null)?.code;
-  if (code === "P0030") return new PlanLimitError().message; // DB 의 30개 상한 트리거 (plans_limit)
-  if (code === "23514") return "입력값을 확인하세요. 계획명 1~30자, 기간(시작 ≤ 끝), 쓰는 시간 0.5~60(0.5 단위), 학점은 수업만 1~12예요.";
+  if (code === "PLAN_TITLE_DUPLICATED") return SAME_TITLE_MESSAGE;
+  if (code === "PLAN_LIMIT_EXCEEDED" || code === "P0030") return new PlanLimitError().message; // DB 의 30개 상한 트리거 (plans_limit)
+  if (code === "INVALID_INPUT" || code === "PLAN_INVALID_PERIOD" || code === "PLAN_INVALID_CLASS_OPTION" || code === "23514") return "입력값을 확인하세요. 계획명 1~30자, 기간(시작 ≤ 끝), 쓰는 시간 0.5~60(0.5 단위), 학점은 수업만 1~12예요.";
   if (code === "23503") return "고른 유형을 찾을 수 없어요. 유형을 다시 골라 주세요.";
   return "계획을 저장하지 못했어요. 잠시 뒤 다시 시도하세요.";
 }
@@ -99,13 +133,7 @@ export function usePlans() {
     queryKey: key,
     enabled: Boolean(userId),
     queryFn: async (): Promise<Plan[]> => {
-      const { data, error } = await supabase
-        .from("plans")
-        .select("*")
-        .order("start_week")
-        .order("created_at");
-      if (error) throw error;
-      return data;
+      return (await api<PlanResponse[]>("/plans")).map((p) => toPlan(p, userId!));
     },
   });
 }
@@ -119,26 +147,19 @@ export function usePlan(id: string | undefined) {
     enabled: Boolean(userId && id),
     initialData: () => queryClient.getQueryData<Plan[]>(key)?.find((p) => p.id === id),
     queryFn: async (): Promise<Plan | null> => {
-      const { data, error } = await supabase.from("plans").select("*").eq("id", id!).maybeSingle();
-      if (error) throw error;
-      return data;
+      try { return toPlan(await api<PlanResponse>(`/plans/${encodeURIComponent(id!)}`), userId!); }
+      catch (error) { if (error instanceof ApiError && error.status === 404) return null; throw error; }
     },
   });
 }
 
 /** 계획 추가. 30개가 차 있으면 PlanLimitError (화면에서도 미리 막으세요) */
 export function useCreatePlan() {
-  const { key } = useUserKey();
+  const { userId, key } = useUserKey();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: PlanInput): Promise<Plan> => {
-      const { count, error: countError } = await supabase.from("plans").select("id", { count: "exact", head: true });
-      if (countError) throw countError;
-      if ((count ?? 0) >= MAX_PLANS) throw new PlanLimitError();
-
-      const { data, error } = await supabase.from("plans").insert(clean(input)).select().single();
-      if (error) throw error;
-      return data;
+      return toPlan(await api<PlanResponse>("/plans", { method: "POST", body: planRequest(input) }), userId!);
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
   });
@@ -151,11 +172,7 @@ export function useCreatePlans() {
   return useMutation({
     mutationFn: async (inputs: PlanInput[]): Promise<number> => {
       if (inputs.length === 0) return 0;
-      const { count, error: countError } = await supabase.from("plans").select("id", { count: "exact", head: true });
-      if (countError) throw countError;
-      if ((count ?? 0) + inputs.length > MAX_PLANS) throw new PlanLimitError();
-      const { error } = await supabase.from("plans").insert(inputs.map(clean));
-      if (error) throw error;
+      await api("/plans/bulk", { method: "POST", body: { plans: inputs.map(planRequest) } });
       return inputs.length;
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
@@ -164,13 +181,11 @@ export function useCreatePlans() {
 
 /** 계획 수정. 목록을 먼저 바꿔 보여 주고(낙관적 업데이트) 실패하면 되돌립니다. */
 export function useUpdatePlan() {
-  const { key } = useUserKey();
+  const { userId, key } = useUserKey();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, input }: { id: string; input: PlanInput }): Promise<Plan> => {
-      const { data, error } = await supabase.from("plans").update(clean(input)).eq("id", id).select().single();
-      if (error) throw error;
-      return data;
+      return toPlan(await api<PlanResponse>(`/plans/${encodeURIComponent(id)}`, { method: "PATCH", body: planRequest(input) }), userId!);
     },
     onMutate: async ({ id, input }) => {
       await queryClient.cancelQueries({ queryKey: key });
@@ -189,8 +204,7 @@ export function useDeletePlan() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("plans").delete().eq("id", id);
-      if (error) throw error;
+      await api(`/plans/${encodeURIComponent(id)}`, { method: "DELETE" });
     },
     onMutate: async (id) => {
       await queryClient.cancelQueries({ queryKey: key });
@@ -208,44 +222,10 @@ export function useSaveOnboardingPlans() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: { plans: PlanInput[]; certificates: OnboardingCertificateInput[] }) => {
-      const { error } = await supabase.rpc("save_onboarding_plans", {
-        plans: input.plans as unknown as Json,
-        certificates: input.certificates as unknown as Json,
-      });
-      if (error) throw error;
+      await api("/onboarding/plans", { method: "POST", body: onboardingRequest(input) });
     },
     // 계획·자격증 캐시를 모두 새로 읽어요
     onSettled: () => queryClient.invalidateQueries(),
-  });
-}
-
-/**
- * 개강일을 바꾼 뒤 날짜로 기간을 정한 계획의 주차를 다시 맞춰요 (10/28 버그 수정).
- * 예전에는 개강일을 바꿔도 주차가 그대로라, 10/31 결혼식이 다른 주 일주일 내내로 들어갔어요.
- * 기간 전체가 새 학기 밖이면 주차를 못 정해서 그대로 두고 개수만 돌려줘요.
- */
-export function useSyncPlanWeeks() {
-  const { key } = useUserKey();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ plans, semesterStart }: { plans: Plan[]; semesterStart: string }): Promise<{ changed: number; outside: number }> => {
-      let changed = 0;
-      let outside = 0;
-      for (const plan of plans) {
-        if (!plan.start_date || !plan.end_date) continue;
-        const weeks = weeksFromDates(plan.start_date, plan.end_date, semesterStart);
-        if (!weeks) {
-          outside += 1;
-          continue;
-        }
-        if (weeks.start_week === plan.start_week && weeks.end_week === plan.end_week) continue;
-        const { error } = await supabase.from("plans").update(weeks).eq("id", plan.id);
-        if (error) throw error;
-        changed += 1;
-      }
-      return { changed, outside };
-    },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
   });
 }
 
@@ -254,13 +234,11 @@ export function useSyncPlanWeeks() {
  * 지난 기록과 지난 주 예보는 그대로, 그만둔 날 뒤로는 예보에서 빠져요. date 가 null 이면 다시 시작.
  */
 export function useStopPlan() {
-  const { key } = useUserKey();
+  const { userId, key } = useUserKey();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, date }: { id: string; date: string | null }): Promise<Plan> => {
-      const { data, error } = await supabase.from("plans").update({ stopped_at: date }).eq("id", id).select().single();
-      if (error) throw error;
-      return data;
+      return toPlan(await api<PlanResponse>(`/plans/${encodeURIComponent(id)}/${date ? "stop" : "restart"}`, { method: "POST" }), userId!);
     },
     onMutate: async ({ id, date }) => {
       await queryClient.cancelQueries({ queryKey: key });

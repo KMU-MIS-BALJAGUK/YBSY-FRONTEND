@@ -9,7 +9,7 @@ import { PreviewSheet } from "@/features/preview/PreviewSheet";
 import { cn } from "@/lib/utils";
 import type { Certificate, UserCertificate } from "@/types/database";
 import { toCertificateMessage, useAddCertificate } from "../api";
-import { applyBadge, examLabel, prepSentence, validatePrep, withJosa } from "../display";
+import { applyBadge, examLabel, isProvisionalExam, prepSentence, validatePrep, withJosa } from "../display";
 import { searchCertificates, type CertificateGroup, type CertificateRound } from "../search";
 import { ApplyBadge } from "./ApplyBadge";
 import { PrepInputs } from "./PrepInputs";
@@ -189,6 +189,7 @@ function RoundDetail({ group, mine, semesterStart, today, currentWeek, onAdded }
         {round ? <ApplyBadge {...applyBadge(round.certificate, round.status, today)} /> : null}
       </div>
 
+      <p className="text-xs text-muted-foreground">최종 일정은 시행 기관에서 확인하세요.</p>
       <fieldset className="grid gap-2">
         <legend className="mb-2 text-sm font-medium">회차</legend>
         {group.rounds.map((r) => {
@@ -216,7 +217,7 @@ function RoundDetail({ group, mine, semesterStart, today, currentWeek, onAdded }
               <span className="min-w-0 flex-1">
                 <span className="block font-medium">{r.certificate.round}</span>
                 <span className="block text-[13px]">
-                  {isMine ? "지금 고른 회차" : r.selectable ? examLabel(r.certificate.exam_date, rRange, today) : "접수 마감됨 · 고를 수 없어요"}
+                  {isMine ? "지금 고른 회차" : r.selectable ? examLabel(r.certificate.exam_date, rRange, today, r.certificate) : "접수 마감됨 · 고를 수 없어요"}
                 </span>
               </span>
             </label>
@@ -228,9 +229,9 @@ function RoundDetail({ group, mine, semesterStart, today, currentWeek, onAdded }
         <>
           <div className="grid gap-2">
             <p className="text-sm font-medium">이번 학기에서 차지하는 기간</p>
-            <PrepTimeline range={range} currentWeek={currentWeek} />
+            <PrepTimeline range={range} currentWeek={currentWeek} provisional={isProvisionalExam(round.certificate)} />
             <p className="text-[13px] leading-relaxed text-muted-foreground">
-              {examLabel(round.certificate.exam_date, range, today)} · {prepSentence(range, Number.isNaN(studyHours) ? 0 : studyHours, currentWeek)}
+              {examLabel(round.certificate.exam_date, range, today, round.certificate)} · {prepSentence(range, Number.isNaN(studyHours) ? 0 : studyHours, currentWeek, round.certificate)}
             </p>
           </div>
 

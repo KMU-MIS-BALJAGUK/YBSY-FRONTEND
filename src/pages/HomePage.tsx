@@ -1,3 +1,4 @@
+import { ForecastScheduleNotice } from "@/features/certificates/components/ForecastScheduleNotice";
 import { useState } from "react";
 import { Link, Navigate } from "react-router";
 import { CalendarDays, List, Plus, RotateCw } from "lucide-react";
@@ -205,6 +206,7 @@ export default function HomePage() {
 
   return (
     <PageContainer>
+      <ForecastScheduleNotice certificates={data.certificates} selections={myCerts} />
       {isDesktop ? (
         // 10/29 시안: 첫 줄 날씨 카드 + 정보 칸(2×2) → 이번 주 요일별 할 공부(가로 7칸) → 16주 예보 | 이번 학기 계획 + (폭풍이 있으면) 왜 바쁜지 / (없으면) 고른 주의 계획별 시간
         <div className="grid gap-4">

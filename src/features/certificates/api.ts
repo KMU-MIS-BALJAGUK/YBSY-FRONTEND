@@ -1,10 +1,32 @@
 // 자격증 데이터 훅 (F-04) — 회차 목록(공용), 내가 고른 회차, 고르기·수정·해제.
 // 바꾸면 내 자격증 캐시가 바뀌어 useForecastData 의 예보도 바로 다시 계산됩니다 (FR-04-7).
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/lib/supabase";
+import { api } from "@/lib/api";
 import { useAuth } from "@/features/auth/auth-context";
-import { applyStatus, todayInKorea } from "@/features/forecast/calc";
 import type { Certificate, UserCertificate } from "@/types/database";
+
+export interface CertificateResponse {
+  id: number; name: string; round: string; applyStart: string | null; applyEnd: string | null;
+  applyStartInferred: boolean | null; applyEndInferred: boolean | null; examDate: string;
+  examEndDate: string | null; scheduleStatus: "verified" | "unverified" | "estimated";
+  registrationVerified: boolean; prepWeeks: number; defaultStudyHours: number;
+  sourceUrl: string | null; custom: boolean;
+}
+export interface UserCertificateResponse {
+  certificateId: number; prepWeeks: number; studyHours: number; certificate: CertificateResponse;
+}
+export function toCertificate(row: CertificateResponse, userId: string): Certificate {
+  return { id: String(row.id), name: row.name, round: row.round, apply_start: row.applyStart ?? "",
+    apply_end: row.applyEnd ?? "", exam_date: row.examDate, prep_weeks: row.prepWeeks,
+    default_study_hours: row.defaultStudyHours, source_url: row.sourceUrl,
+    owner_id: row.custom ? userId : null, schedule_status: row.scheduleStatus,
+    registration_verified: row.registrationVerified, exam_end_date: row.examEndDate,
+    apply_start_inferred: row.applyStartInferred, apply_end_inferred: row.applyEndInferred };
+}
+export function toUserCertificate(row: UserCertificateResponse, userId: string): UserCertificate {
+  return { certificate_id: String(row.certificateId), prep_weeks: row.prepWeeks, study_hours: row.studyHours,
+    user_id: userId, semester_id: "", notified_at: null };
+}
 
 export const certificateKeys = {
   /** 공용 회차 + 내가 직접 추가한 회차라 사용자마다 달라요 (10/24) */
@@ -23,9 +45,11 @@ export function toCertificateMessage(error: unknown): string {
   if (error instanceof ApplyClosedError) return error.message;
   if (error instanceof TypeError) return "서버에 연결하지 못했어요. 인터넷 연결을 확인하세요.";
   const code = (error as { code?: string } | null)?.code;
-  if (code === "23505") return "이미 있는 자격증·회차예요. 이름이나 회차를 다르게 써 주세요.";
-  if (code === "23514") return "준비 기간은 1~16주, 주당 학습 시간은 1~40시간, 접수 마감은 시험일보다 앞이어야 해요.";
-  if (code === "P0033") return "자격증은 20개까지 직접 추가할 수 있어요.";
+  if (code === "CERTIFICATE_REGISTRATION_CLOSED") return new ApplyClosedError().message;
+  if (code === "CERTIFICATE_ALREADY_SELECTED") return "이미 선택한 회차예요.";
+  if (code === "CERTIFICATE_DUPLICATED" || code === "23505") return "이미 있는 자격증·회차예요. 이름이나 회차를 다르게 써 주세요.";
+  if (code === "INVALID_INPUT" || code === "23514") return "준비 기간은 1~16주, 주당 학습 시간은 1~40시간, 접수 마감은 시험일보다 앞이어야 해요.";
+  if (code === "CERTIFICATE_OWN_LIMIT_EXCEEDED" || code === "P0033") return "자격증은 20개까지 직접 추가할 수 있어요.";
   return "자격증을 저장하지 못했어요. 잠시 뒤 다시 시도하세요.";
 }
 
@@ -37,9 +61,7 @@ export function useCertificates() {
     enabled: Boolean(user),
     staleTime: 10 * 60_000, // 팀이 대시보드에서만 바꾸는 데이터라 자주 다시 부를 필요 없음
     queryFn: async (): Promise<Certificate[]> => {
-      const { data, error } = await supabase.from("certificates").select("*").order("name").order("exam_date");
-      if (error) throw error;
-      return data;
+      return (await api<CertificateResponse[]>("/certificates")).map((c) => toCertificate(c, user!.id));
     },
   });
 }
@@ -51,9 +73,7 @@ export function useMyCertificates() {
     queryKey: certificateKeys.mine(user?.id ?? "anonymous"),
     enabled: Boolean(user),
     queryFn: async (): Promise<UserCertificate[]> => {
-      const { data, error } = await supabase.from("user_certificates").select("*");
-      if (error) throw error;
-      return data;
+      return (await api<UserCertificateResponse[]>("/me/certificates")).map((c) => toUserCertificate(c, user!.id));
     },
   });
 }
@@ -69,6 +89,7 @@ function useMineKey() {
  */
 export function useAddCertificate() {
   const key = useMineKey();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({
@@ -81,19 +102,11 @@ export function useAddCertificate() {
       prep_weeks?: number;
       study_hours?: number;
     }): Promise<UserCertificate> => {
-      // 직접 추가한 자격증은 이미 접수했을 수 있어 마감 여부로 막지 않아요
-      if (!certificate.owner_id && applyStatus(certificate, todayInKorea()) === "closed") throw new ApplyClosedError();
-      const { data, error } = await supabase
-        .from("user_certificates")
-        .insert({
-          certificate_id: certificate.id,
-          prep_weeks: prep_weeks ?? certificate.prep_weeks,
-          study_hours: study_hours ?? certificate.default_study_hours,
-        })
-        .select()
-        .single();
-      if (error) throw error;
-      return data;
+      const row = await api<UserCertificateResponse>("/me/certificates", { method: "POST", body: {
+        certificateId: Number(certificate.id), prepWeeks: prep_weeks ?? certificate.prep_weeks,
+        studyHours: study_hours ?? certificate.default_study_hours,
+      } });
+      return toUserCertificate(row, user!.id);
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
   });
@@ -102,6 +115,7 @@ export function useAddCertificate() {
 /** 고른 회차의 준비 기간·주당 학습 시간 바꾸기 (FR-04-3) */
 export function useUpdateMyCertificate() {
   const key = useMineKey();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({
@@ -109,14 +123,10 @@ export function useUpdateMyCertificate() {
       prep_weeks,
       study_hours,
     }: Pick<UserCertificate, "certificate_id" | "prep_weeks" | "study_hours">): Promise<UserCertificate> => {
-      const { data, error } = await supabase
-        .from("user_certificates")
-        .update({ prep_weeks, study_hours })
-        .eq("certificate_id", certificate_id)
-        .select()
-        .single();
-      if (error) throw error;
-      return data;
+      const row = await api<UserCertificateResponse>(`/me/certificates/${encodeURIComponent(certificate_id)}`, {
+        method: "PATCH", body: { prepWeeks: prep_weeks, studyHours: study_hours },
+      });
+      return toUserCertificate(row, user!.id);
     },
     onMutate: async (next) => {
       await queryClient.cancelQueries({ queryKey: key });
@@ -137,8 +147,7 @@ export function useRemoveMyCertificate() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (certificate_id: string) => {
-      const { error } = await supabase.from("user_certificates").delete().eq("certificate_id", certificate_id);
-      if (error) throw error;
+      await api(`/me/certificates/${encodeURIComponent(certificate_id)}`, { method: "DELETE" });
     },
     onMutate: async (certificate_id) => {
       await queryClient.cancelQueries({ queryKey: key });
@@ -170,17 +179,12 @@ export function useCreateOwnCertificate() {
   const userId = user?.id ?? "anonymous";
   return useMutation({
     mutationFn: async ({ study_hours, ...input }: OwnCertificateInput): Promise<Certificate> => {
-      const { data, error } = await supabase
-        .from("certificates")
-        .insert({ ...input, name: input.name.trim(), round: input.round.trim(), default_study_hours: study_hours })
-        .select()
-        .single();
-      if (error) throw error;
-      const { error: pickError } = await supabase
-        .from("user_certificates")
-        .insert({ certificate_id: data.id, prep_weeks: input.prep_weeks, study_hours });
-      if (pickError) throw pickError;
-      return data;
+      const row = await api<UserCertificateResponse>("/certificates/custom", { method: "POST", body: {
+        name: input.name.trim(), round: input.round.trim(), applyStart: input.apply_start || null,
+        applyEnd: input.apply_end || null, examDate: input.exam_date, prepWeeks: input.prep_weeks,
+        studyHours: study_hours, sourceUrl: input.source_url,
+      } });
+      return toCertificate(row.certificate, userId);
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: certificateKeys.all(userId) });
@@ -196,8 +200,7 @@ export function useDeleteOwnCertificate() {
   const userId = user?.id ?? "anonymous";
   return useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("certificates").delete().eq("id", id);
-      if (error) throw error;
+      await api(`/certificates/${encodeURIComponent(id)}`, { method: "DELETE" });
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: certificateKeys.all(userId) });

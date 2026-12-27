@@ -506,7 +506,13 @@ export const Constants = {
 /** 화면이 쓰는 내 정보 + 지금 학기 설정. Spring 서버 응답을 features/auth/server-profile.ts 가 이 모양으로 바꿔요 */
 export type Profile = Omit<Tables<"profiles">, "created_at" | "updated_at">
 export type Plan = Tables<"plans">
-export type Certificate = Tables<"certificates">
+export type Certificate = Tables<"certificates"> & {
+  schedule_status?: "verified" | "unverified" | "estimated";
+  registration_verified?: boolean;
+  exam_end_date?: string | null;
+  apply_start_inferred?: boolean | null;
+  apply_end_inferred?: boolean | null;
+}
 export type UserCertificate = Tables<"user_certificates">
 export type PlanCategory = Tables<"plan_categories">
 export type StudyLogRow = Tables<"study_logs">

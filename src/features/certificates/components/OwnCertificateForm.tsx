@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FormAlert } from "@/features/auth/components/FormAlert";
 import { FormField } from "@/features/auth/components/FormField";
-import { addDays } from "@/features/forecast/calc";
 import { PreviewSheet } from "@/features/preview/PreviewSheet";
 import type { PreviewDraft } from "@/features/preview/preview";
 import { toCertificateMessage, useCreateOwnCertificate } from "../api";
@@ -55,16 +54,13 @@ export function OwnCertificateForm({ onCreated, onCancel }: Props) {
   });
 
   const save = (v: Values) => {
-    // 접수 일정을 모르면 시험 전날로 채워요 (DB 는 접수 마감 < 시험일만 확인)
-    const dayBefore = addDays(v.exam_date, -1);
-    const applyEnd = v.apply_end || dayBefore;
     create.mutate(
       {
         name: v.name,
         round: v.round || "직접 추가",
         exam_date: v.exam_date,
-        apply_start: v.apply_start || applyEnd,
-        apply_end: applyEnd,
+        apply_start: v.apply_start,
+        apply_end: v.apply_end,
         prep_weeks: v.prep_weeks,
         study_hours: v.study_hours,
         source_url: v.source_url || null,
