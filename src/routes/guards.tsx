@@ -11,10 +11,17 @@ let wasSignedIn = false;
 
 /** 로그인한 사용자만 통과. 아니면 /login 으로 보내고 원래 경로를 기억합니다 (FR-01-7). */
 export function ProtectedRoute() {
-  const { status } = useAuth();
+  const { status, retry } = useAuth();
   const location = useLocation();
 
   if (status === "loading") return <FullScreenSpinner />;
+  if (status === "error") {
+    return (
+      <main className="mx-auto grid min-h-dvh max-w-md content-center px-4">
+        <LoadError what="로그인 정보" onRetry={retry} />
+      </main>
+    );
+  }
   if (status === "unauthenticated") {
     if (wasSignedIn) {
       wasSignedIn = false;

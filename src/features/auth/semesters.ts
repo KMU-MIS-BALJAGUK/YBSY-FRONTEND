@@ -1,10 +1,11 @@
 // 학기 목록·바꾸기 (10/29) — 이번 학기 ↔ 다음 학기를 오가요.
-// 계획·자격증·기록은 DB(RLS)가 "지금 학기" 것만 보여 줘서, 학기를 바꾸면 페이지를 새로 열기만 하면 돼요.
+// 계획·자격증·기록은 서버가 "지금 학기" 것만 보내 줘서, 학기를 바꾸면 페이지를 새로 열기만 하면 돼요.
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { supabase } from "@/lib/supabase";
+import { api } from "@/lib/api";
 import type { Semester } from "@/types/database";
 import { useAuth } from "./auth-context";
 import { clearOnboardingDraft } from "./onboarding-draft";
+import { toSemester, type SemesterResponse } from "./server-profile";
 
 export const semesterKeys = {
   all: (userId: string) => ["semesters", userId] as const,
@@ -23,11 +24,7 @@ export function useSemesters() {
   return useQuery({
     queryKey: semesterKeys.all(user?.id ?? "anonymous"),
     enabled: !!user,
-    queryFn: async (): Promise<Semester[]> => {
-      const { data, error } = await supabase.from("semesters").select("*").order("semester_start", { ascending: true, nullsFirst: false }).order("created_at");
-      if (error) throw error;
-      return data;
-    },
+    queryFn: async (): Promise<Semester[]> => (await api<SemesterResponse[]>("/semesters")).map(toSemester),
   });
 }
 
@@ -35,10 +32,7 @@ export function useSemesters() {
 export function useSwitchSemester() {
   const { user } = useAuth();
   return useMutation({
-    mutationFn: async (target: string) => {
-      const { error } = await supabase.rpc("switch_semester", { target });
-      if (error) throw error;
-    },
+    mutationFn: (target: string) => api(`/semesters/${target}/switch`, { method: "POST" }),
     onSuccess: () => {
       clearOnboardingDraft(user?.id);
       window.location.assign("/");

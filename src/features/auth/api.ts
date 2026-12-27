@@ -1,11 +1,12 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { supabase } from "@/lib/supabase";
+import { api, signOut } from "@/lib/api";
 import type { Profile } from "@/types/database";
+import { startGoogleLogin } from "./google";
+import { toProfile, type MeResponse, type SemesterResponse } from "./server-profile";
 
 // 팀 결정(2026-10-13): 로그인은 Google만 (docs/AUTH.md). 데모 계정 로그인은 ./demo.ts
 
 const RETURN_TO_KEY = "hakgi:returnTo";
-const origin = () => window.location.origin;
 
 /** 소셜 로그인처럼 페이지를 떠났다 돌아오는 흐름에서 원래 가려던 경로를 보관 */
 export const returnTo = {
@@ -23,11 +24,7 @@ export function useGoogleSignIn() {
   return useMutation({
     mutationFn: async (from?: string) => {
       returnTo.save(from);
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: { redirectTo: `${origin()}/auth/callback` },
-      });
-      if (error) throw error;
+      await startGoogleLogin();
       // 성공하면 브라우저가 구글로 이동하므로 이후 코드는 실행되지 않습니다.
     },
   });
@@ -35,12 +32,8 @@ export function useGoogleSignIn() {
 
 export function useSignOut() {
   return useMutation({
-    mutationFn: async () => {
-      // 이 기기에서만 로그아웃. 기본값(global)은 같은 계정의 모든 기기를 끊어서,
-      // 여럿이 함께 쓰는 데모 계정은 한 명이 로그아웃하면 발표자 화면까지 튕김
-      const { error } = await supabase.auth.signOut({ scope: "local" });
-      if (error) throw error;
-    },
+    // 이 기기에서만 로그아웃해요. 다른 기기는 그대로
+    mutationFn: signOut,
   });
 }
 
@@ -48,18 +41,16 @@ export const profileKeys = {
   detail: (userId: string) => ["profile", userId] as const,
 };
 
+/** 내 정보와 지금 학기 설정을 불러와 하나로 합쳐요 */
+export async function fetchProfile(): Promise<Profile> {
+  const [me, semesters] = await Promise.all([api<MeResponse>("/me"), api<SemesterResponse[]>("/semesters")]);
+  return toProfile(me, semesters);
+}
+
 export function useProfile(userId: string | undefined) {
   return useQuery({
     queryKey: profileKeys.detail(userId ?? "anonymous"),
     enabled: Boolean(userId),
-    queryFn: async (): Promise<Profile | null> => {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("user_id", userId!)
-        .maybeSingle();
-      if (error) throw error;
-      return data;
-    },
+    queryFn: fetchProfile,
   });
 }
