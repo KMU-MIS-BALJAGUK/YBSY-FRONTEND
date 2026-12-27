@@ -5,15 +5,16 @@ import { AuthLayout } from "@/features/auth/components/AuthLayout";
 import { FormAlert } from "@/features/auth/components/FormAlert";
 import { useAuth } from "@/features/auth/auth-context";
 import { returnTo } from "@/features/auth/api";
+import { toAuthMessage } from "@/features/auth/errors";
 
 /**
  * S-06 인증 처리 (경로 /auth/callback) — 담당: 프론트 A
- * Google 로그인 후 돌아오는 곳. ?code= 교환은 supabase 클라이언트가 자동으로 하고(PKCE),
- * 끝나면 AuthProvider 의 status 가 바뀝니다. 성공하면 원래 가려던 화면으로
+ * Google 로그인 후 돌아오는 곳. AuthProvider 가 ?code= 를 서버에 보내 로그인하고(google.ts),
+ * 끝나면 status 가 바뀝니다. 성공하면 원래 가려던 화면으로
  * (학기 설정·동의가 비어 있으면 OnboardingGuard 가 /onboarding 으로 보냄).
  */
 export default function AuthCallbackPage() {
-  const { status } = useAuth();
+  const { status, error } = useAuth();
   const [params] = useSearchParams();
   const cancelled = params.get("error") === "access_denied";
 
@@ -26,7 +27,9 @@ export default function AuthCallbackPage() {
         <FormAlert>
           {cancelled
             ? "Google 계정 선택을 취소했어요. 다시 로그인하려면 아래 버튼을 눌러 주세요."
-            : "로그인 정보가 만료되었거나 다른 브라우저에서 열렸어요. 로그인 화면에서 Google 로그인을 다시 시도해 주세요."}
+            : error
+              ? toAuthMessage(error)
+              : "로그인 정보가 만료되었거나 다른 브라우저에서 열렸어요. 로그인 화면에서 Google 로그인을 다시 시도해 주세요."}
         </FormAlert>
         <Button asChild>
           <Link to="/login" replace>

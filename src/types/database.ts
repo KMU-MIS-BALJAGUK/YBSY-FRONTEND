@@ -503,13 +503,14 @@ export const Constants = {
 } as const
 
 // ── 편의 타입 (손으로 추가) ─────────────────────────
-export type Profile = Tables<"profiles">
+/** 화면이 쓰는 내 정보 + 지금 학기 설정. Spring 서버 응답을 features/auth/server-profile.ts 가 이 모양으로 바꿔요 */
+export type Profile = Omit<Tables<"profiles">, "created_at" | "updated_at">
 export type Plan = Tables<"plans">
 export type Certificate = Tables<"certificates">
 export type UserCertificate = Tables<"user_certificates">
 export type PlanCategory = Tables<"plan_categories">
 export type StudyLogRow = Tables<"study_logs">
-export type Semester = Tables<"semesters">
+export type Semester = Omit<Tables<"semesters">, "created_at" | "user_id">
 /** plans.type, plans.load_level 은 DB에서 text + check 라서 생성 타입이 string 입니다. 화면에서는 아래 타입으로 좁혀 쓰세요. */
 /** custom = 사용자가 만든 유형(plan_categories). 10/24 QA */
 export type PlanType = "class" | "activity" | "project" | "custom"

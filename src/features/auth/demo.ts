@@ -1,13 +1,15 @@
 import { useMutation } from "@tanstack/react-query";
-import { supabase } from "@/lib/supabase";
-import { DEMO_PASSWORD, demoUsers } from "@/mocks/dummy-data";
+import { signIn } from "@/lib/api";
+import { useAuth } from "./auth-context";
+import { demoUsers } from "@/mocks/dummy-data";
 
 /**
  * 데모 계정 로그인 — 개발 환경(로컬·Vercel 프리뷰) 전용.
  * 팀 결정(2026-10-13): 실제 로그인은 Google만 씁니다. 데모 계정(*@hakgi.test)은 팀원 테스트와 시연용으로
  * VITE_DEMO_LOGIN=true 인 환경에서만 로그인 화면에 버튼을 보여 줍니다.
  * 10/27: Vercel 운영 배포(ybsy.vercel.app)에서는 이 값과 상관없이 항상 꺼요 (vite.config.ts 의 __DEMO_LOGIN__).
- * 꺼진 빌드에서는 아래 데모 계정 목록·비밀번호를 쓰는 코드가 모두 빠져서 번들에 남지 않아요.
+ * 꺼진 빌드에서는 아래 데모 계정 목록을 쓰는 코드가 모두 빠져서 번들에 남지 않아요.
+ * 서버도 local·dev 프로필에서만 데모 로그인을 받아요 (운영은 404). 없는 계정이면 빈 계정으로 새로 만들어요.
  */
 export const DEMO_LOGIN_ENABLED: boolean = __DEMO_LOGIN__;
 
@@ -32,13 +34,14 @@ export const demoAccounts = DEMO_LOGIN_ENABLED
   : [];
 
 export function useDemoSignIn() {
+  const { completeSignIn } = useAuth();
   return useMutation({
     mutationFn: async (email: string) => {
       if (!DEMO_LOGIN_ENABLED) throw new Error("데모 로그인은 개발 환경에서만 쓸 수 있습니다.");
-      if (!demoAccounts.some((u) => u.email === email)) throw new Error(`데모 계정이 아닙니다: ${email}`);
-      const { data, error } = await supabase.auth.signInWithPassword({ email, password: DEMO_LOGIN_ENABLED ? DEMO_PASSWORD : "" });
-      if (error) throw error;
-      return data;
+      const account = demoAccounts.find((u) => u.email === email);
+      if (!account) throw new Error(`데모 계정이 아닙니다: ${email}`);
+      await signIn("/auth/demo", { email, displayName: account.display_name });
+      await completeSignIn();
     },
   });
 }
