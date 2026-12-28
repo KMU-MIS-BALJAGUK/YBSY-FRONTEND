@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/features/auth/auth-context";
+import { certificateKeys } from "@/features/certificates/api";
 import type { Plan, PlanLoadLevel, PlanPriority, PlanType } from "@/types/database";
 import { MAX_PLANS } from "./defaults";
 
@@ -219,13 +220,19 @@ export function useDeletePlan() {
 
 /** 온보딩 2단계: 계획·자격증을 DB 함수 하나로 한 번에 저장 (11/02). 중간에 실패하면 아무것도 저장되지 않아요 */
 export function useSaveOnboardingPlans() {
+  const { user } = useAuth();
+  const userId = user?.id ?? "anonymous";
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: { plans: PlanInput[]; certificates: OnboardingCertificateInput[] }) => {
       await api("/onboarding/plans", { method: "POST", body: onboardingRequest(input) });
     },
-    // 계획·자격증 캐시를 모두 새로 읽어요
-    onSettled: () => queryClient.invalidateQueries(),
+    // 홈에 쓰는 목록만 기다려 저장 전 데이터가 잠깐 보이지 않도록 해요.
+    onSettled: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: planKeys.all(userId) }),
+      queryClient.invalidateQueries({ queryKey: certificateKeys.mine(userId) }),
+      queryClient.invalidateQueries({ queryKey: certificateKeys.all(userId) }),
+    ]),
   });
 }
 

@@ -66,7 +66,7 @@ export function OwnCertificateForm({ onCreated, onCancel }: Props) {
         source_url: v.source_url || null,
       },
       {
-        onSuccess: (c) => onCreated(`${c.name}을(를) 추가했어요. 준비 기간 ${v.prep_weeks}주가 예보에 들어갔어요.`),
+        onSuccess: (c) => onCreated(`${c.name}을(를) 추가했어요. 준비 기간이 이번 학기와 겹치면 예보에 반영돼요.`),
         onError: () => setPreviewing(null),
       },
     );

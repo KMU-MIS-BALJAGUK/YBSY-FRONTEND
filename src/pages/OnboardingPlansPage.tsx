@@ -129,6 +129,7 @@ export default function OnboardingPlansPage() {
   }, [data.input, data.today, semesterStart, plans, certs, catalogById]);
   const forecast = useMemo(() => (previewInput ? calculateForecast(previewInput) : null), [previewInput]);
 
+  if (saving) return <FullScreenSpinner label="계획과 자격증을 저장하는 중" />;
   if (data.status === "loading") return <FullScreenSpinner />;
   if (data.status === "error") {
     return (
@@ -189,7 +190,6 @@ export default function OnboardingPlansPage() {
       navigate("/", { replace: true });
     } catch (error) {
       setSaveError(toOnboardingSaveMessage(error));
-    } finally {
       setSaving(false);
     }
   };

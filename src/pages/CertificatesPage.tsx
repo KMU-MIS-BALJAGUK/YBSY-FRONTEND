@@ -40,7 +40,7 @@ export default function CertificatesPage() {
       <PageContainer>
         <PageHeader
           title="자격증 추가"
-          description="목록에 없는 자격증이나 어학 시험도 넣을 수 있어요. 준비 기간이 예보에 들어가요."
+          description="목록에 없는 자격증이나 어학 시험도 넣을 수 있어요. 준비 기간이 이번 학기와 겹치면 예보에 반영돼요."
           back={{ to: "/certificates?view=add", label: "자격증 추가" }}
         />
         <OwnCertificateForm
@@ -58,7 +58,7 @@ export default function CertificatesPage() {
   const header = adding ? (
     <PageHeader
       title="자격증 추가"
-      description="회차를 고르면 접수·시험 일정과 준비 기간이 예보에 들어가요."
+      description="회차를 고르면 접수·시험 일정을 확인할 수 있어요. 준비 기간이 이번 학기와 겹치면 예보에 반영돼요."
       back={{ to: "/certificates", label: "내 자격증" }}
       action={
         <Button asChild variant="outline">
@@ -72,7 +72,7 @@ export default function CertificatesPage() {
   ) : (
     <PageHeader
       title="자격증"
-      description="고른 회차의 준비 기간이 예보에 들어가요."
+      description="고른 회차의 준비 기간이 이번 학기와 겹치면 예보에 반영돼요."
       action={
         <Button asChild size="lg">
           <Link to="/certificates?view=add" onClick={() => setNotice(null)}>
@@ -155,7 +155,7 @@ export default function CertificatesPage() {
         <section className="grid justify-items-center gap-3 rounded-xl border border-dashed border-border bg-card px-6 py-12 text-center">
           <p className="font-semibold">아직 고른 자격증이 없어요</p>
           <p className="max-w-sm text-sm text-muted-foreground">
-            준비할 자격증 회차를 고르면 시험 전 준비 기간의 공부 시간이 예보에 더해져요.
+            준비할 자격증 회차를 고르면 시험 전 준비 기간 중 이번 학기에 해당하는 공부 시간이 예보에 더해져요.
           </p>
           <Button asChild className="mt-2">
             <Link to="/certificates?view=add">

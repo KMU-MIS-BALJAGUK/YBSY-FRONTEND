@@ -1,8 +1,9 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 const request = vi.hoisted(() => vi.fn());
+const invalidateQueries = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api", () => ({ api: request, ApiError: class ApiError extends Error { status = 404; } }));
 vi.mock("@/features/auth/auth-context", () => ({ useAuth: () => ({ user: { id: "7" } }) }));
-vi.mock("@tanstack/react-query", () => ({ useMutation: (options: unknown) => options, useQuery: (options: unknown) => options, useQueryClient: () => ({ invalidateQueries: vi.fn() }) }));
+vi.mock("@tanstack/react-query", () => ({ useMutation: (options: unknown) => options, useQuery: (options: unknown) => options, useQueryClient: () => ({ invalidateQueries }) }));
 import { onboardingRequest, planRequest, toPlan, useCreatePlans, useSaveOnboardingPlans, type PlanInput } from "./api";
 import { toCertificate, useCreateOwnCertificate, type CertificateResponse } from "../certificates/api";
 import { applyStatus, calculateForecast, weekDates } from "../forecast/calc";
@@ -11,7 +12,7 @@ const plan: PlanInput = { title: " 공부 ", type: "activity", credits: null, lo
 const cert: CertificateResponse = { id: 23, name: "시험", round: "1회", applyStart: "2027-01-01", applyEnd: "2027-01-05", applyStartInferred: true, applyEndInferred: true, examDate: "2027-02-01", examEndDate: null, scheduleStatus: "estimated", registrationVerified: false, prepWeeks: 4, defaultStudyHours: 6, sourceUrl: null, custom: true };
 
 describe("Spring API 연동", () => {
-  beforeEach(() => request.mockReset());
+  beforeEach(() => { request.mockReset(); invalidateQueries.mockReset(); });
   it("계획과 온보딩 입력을 서버의 필드 및 숫자 ID로 변환한다", () => {
     expect(planRequest({ ...plan, type: "custom", category_id: "42" })).toMatchObject({ type: "custom", categoryId: 42 });
     expect(planRequest(plan)).toMatchObject({ title: "공부", startWeek: 1, studyDays: [0, 2], categoryId: null });
@@ -26,6 +27,25 @@ describe("Spring API 연동", () => {
     await save.mutationFn({ plans: [plan], certificates: [] });
     expect(request).toHaveBeenCalledOnce();
     expect(request).toHaveBeenCalledWith("/onboarding/plans", { method: "POST", body: onboardingRequest({ plans: [plan], certificates: [] }) });
+  });
+  it("온보딩 저장 후 현재 사용자 계획과 자격증 갱신을 기다리고 다른 조회는 기다리지 않는다", async () => {
+    const finish: Array<() => void> = [];
+    invalidateQueries.mockImplementation(() => new Promise<void>((resolve) => finish.push(resolve)));
+    const save = useSaveOnboardingPlans() as unknown as { onSettled: () => Promise<unknown> };
+    let completed = false;
+    const settled = save.onSettled().then(() => { completed = true; });
+    expect(invalidateQueries.mock.calls).toEqual([
+      [{ queryKey: ["plans", "7"] }],
+      [{ queryKey: ["user_certificates", "7"] }],
+      [{ queryKey: ["certificates", "7"] }],
+    ]);
+    finish[0]();
+    finish[1]();
+    await Promise.resolve();
+    expect(completed).toBe(false);
+    finish[2]();
+    await settled;
+    expect(completed).toBe(true);
   });
   it("직접 추가는 비어 있는 접수 날짜를 서버에 맡기고 선택도 중복 요청하지 않는다", async () => {
     request.mockResolvedValue({ certificateId: 23, certificate: cert, prepWeeks: 4, studyHours: 6 });
