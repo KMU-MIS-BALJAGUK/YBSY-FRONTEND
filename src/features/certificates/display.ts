@@ -1,5 +1,5 @@
 // 자격증 화면(S-10) 표시 문구 — 계산은 calc.ts 의 결과만 씁니다.
-import { daysUntil, formatDday, type ApplyStatus, type CertificatePrepRange } from "@/features/forecast/calc";
+import { daysUntil, formatDday, hasKnownApplyDeadline, type ApplyStatus, type CertificatePrepRange } from "@/features/forecast/calc";
 import type { Certificate } from "@/types/database";
 
 export const PREP_WEEKS_RANGE = { min: 1, max: 16 } as const;
@@ -9,10 +9,16 @@ type ApplyTone = "urgent" | "open" | "upcoming" | "closed";
 
 /** 접수 상태 배지: "접수 마감 D-3" / "접수 시작 D-5" / "접수 마감됨" (FR-04-2, FR-04-4) */
 export function applyBadge(
-  certificate: Pick<Certificate, "apply_start" | "apply_end">,
+  certificate: Pick<Certificate, "apply_start" | "apply_end"> & Partial<Pick<Certificate, "owner_id" | "registration_verified" | "apply_end_inferred">>,
   status: ApplyStatus,
   today: string,
 ): { label: string; tone: ApplyTone } {
+  if (status === "unknown") {
+    if (!hasKnownApplyDeadline(certificate)) return { label: "접수 일정 확인 필요", tone: "upcoming" };
+    const days = daysUntil(certificate.apply_end, today);
+    if (days < 0) return { label: "접수 마감됨", tone: "closed" };
+    return { label: `접수 마감 ${formatDday(days)}`, tone: days <= 7 ? "urgent" : "open" };
+  }
   if (status === "closed") return { label: "접수 마감됨", tone: "closed" };
   if (status === "upcoming") {
     return { label: `접수 시작 ${formatDday(daysUntil(certificate.apply_start, today))}`, tone: "upcoming" };
@@ -21,8 +27,38 @@ export function applyBadge(
   return { label: `접수 마감 ${formatDday(days)}`, tone: days <= 7 ? "urgent" : "open" };
 }
 
+type ExamSchedule = Pick<Certificate, "exam_date"> & Partial<Pick<Certificate, "schedule_status" | "exam_end_date">>;
+
+/** 시험 기간 또는 미확인·예상 일정은 단일한 확정 시험일이 아니다. */
+export function isProvisionalExam(certificate: Partial<ExamSchedule>): boolean {
+  return Boolean(certificate.exam_end_date || (certificate.schedule_status && certificate.schedule_status !== "verified"));
+}
+
+/** 공고에 있는 전체 날짜와 확인 상태를 보여 준다. */
+export function examScheduleText(certificate: ExamSchedule): string {
+  const { exam_date, exam_end_date, schedule_status } = certificate;
+  const date = exam_end_date ? `시험 기간 ${exam_date}~${exam_end_date}` : `시험 ${exam_date}`;
+  const suffix = schedule_status === "estimated" ? " (예상 일정 · 확인 필요)"
+    : schedule_status === "unverified" ? " (일정 확인 필요)"
+    : exam_end_date ? " (개별 시험일 확인 필요)" : "";
+  return date + suffix;
+}
+
+/** 임시 예보가 실제 시험일이 아니라 어떤 날짜를 기준으로 하는지 설명한다. */
+export function provisionalExamNotice(certificate: ExamSchedule): string {
+  const basis = certificate.exam_end_date ? "시험 기간의 시작일" : "표시된 시험일";
+  return `예보는 ${basis} ${certificate.exam_date} 기준으로 계산했어요. 실제 시험일은 확인해 주세요.`;
+}
+
 /** "시험 8주차, D-40" / 학기 밖이면 "시험 3월 7일, D-143" / 지났으면 "시험 끝남" */
-export function examLabel(examDate: string, range: CertificatePrepRange | null, today: string): string {
+export function examLabel(examDate: string, range: CertificatePrepRange | null, today: string, certificate?: Certificate): string {
+  if (certificate?.owner_id && !certificate.exam_end_date) {
+    const days = daysUntil(examDate, today);
+    return `시험 ${examDate} (직접 입력 · ${days < 0 ? "시험일 지남" : formatDday(days)})`;
+  }
+  if (certificate && isProvisionalExam(certificate)) {
+    return examScheduleText(certificate);
+  }
   const days = daysUntil(examDate, today);
   if (days < 0) return "시험 끝남";
   const dday = formatDday(days);
@@ -32,17 +68,21 @@ export function examLabel(examDate: string, range: CertificatePrepRange | null, 
 }
 
 /** 준비 기간이 예보에 어떻게 들어가는지 한 문장 (FR-04-3, FR-04-6) */
-export function prepSentence(range: CertificatePrepRange, studyHours: number, currentWeek: number | null): string {
+export function prepSentence(range: CertificatePrepRange, studyHours: number, currentWeek: number | null, certificate?: ExamSchedule): string {
+  const provisional = certificate && isProvisionalExam(certificate);
+  const prefix = provisional ? `${provisionalExamNotice(certificate)} ` : "";
   if (range.coverage === "out") {
-    return "이번 학기 범위 밖이에요. 시험과 준비 기간이 모두 1~16주차 밖이라 이번 학기 예보에는 들어가지 않아요.";
+    return prefix + (provisional
+      ? "이 기준으로 계산한 준비 기간이 학기 밖이라 이번 학기 예보에는 들어가지 않아요."
+      : "이번 학기 범위 밖이에요. 시험과 준비 기간이 모두 1~16주차 밖이라 이번 학기 예보에는 들어가지 않아요.");
   }
   const first = range.weeks[0];
   const last = range.weeks[range.weeks.length - 1];
   const fromLabel = first === currentWeek ? `${first}주차(이번 주)` : `${first}주차`;
   if (range.coverage === "full") {
-    return `${fromLabel}부터 ${last}주차 시험까지 ${range.weeks.length}주 동안 한 주 ${studyHours}시간씩 예보에 더해져요.`;
+    return prefix + `${fromLabel}부터 ${last}주차${provisional ? "까지" : " 시험까지"} ${range.weeks.length}주 동안 한 주 ${studyHours}시간씩 예보에 더해져요.`;
   }
-  return `준비 기간 중 이번 학기에 걸친 ${prepWeeksLabel(range)}(${range.weeks.length}주)만 한 주 ${studyHours}시간씩 예보에 더해져요.`;
+  return prefix + `준비 기간 중 이번 학기에 걸친 ${prepWeeksLabel(range)}(${range.weeks.length}주)만 한 주 ${studyHours}시간씩 예보에 더해져요.`;
 }
 
 /** "3~8주차" / 학기 밖이면 "이번 학기 범위 밖" */

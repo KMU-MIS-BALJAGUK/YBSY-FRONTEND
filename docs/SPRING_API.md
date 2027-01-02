@@ -36,7 +36,7 @@ await api(`/categories/${id}`, { method: "DELETE" });
 |---|---|---|
 | A | `lib/api.ts`, `features/auth/` 의 로그인·프로필·탈퇴·학기 전환 | ✅ |
 | B | `auth/next-semester.ts`, `plans/categories.ts`, `forecast/logs.ts`, `plans/ai.ts`, `review/semester-file.ts` | ⬜ |
-| C | `plans/api.ts` (온보딩 저장 포함), `certificates/api.ts` | ⬜ |
+| C | `plans/api.ts` (온보딩 저장 포함), `certificates/api.ts` | ✅ |
 
 - `plans/api.ts` 의 `useSyncPlanWeeks` 는 이제 안 써요. 개강일을 바꾸면 서버가 주차를 다시 맞춰요. 옮길 때 지워 주세요.
 - 서버에 아직 없는 기능: 이번 학기 초기화(`reset-semester.ts`), AI 시간표 읽기, AI 온보딩 초안. `main` 에 합치기 전에 만들거나 버튼을 숨겨야 해요.

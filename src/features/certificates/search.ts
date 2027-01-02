@@ -1,6 +1,6 @@
 // 자격증 검색·묶기 — 기준: 요구사항 명세서 F-04 (DB 호출 없음)
 import type { Certificate } from "@/types/database";
-import { applyStatus, daysUntil, type ApplyStatus } from "@/features/forecast/calc";
+import { applyStatus, canSelectCertificateRound, daysUntil, type ApplyStatus } from "@/features/forecast/calc";
 
 export interface CertificateRound {
   certificate: Certificate;
@@ -37,7 +37,7 @@ export function searchCertificates(certificates: Certificate[], query: string, t
       status,
       apply_dday: daysUntil(certificate.apply_end, today),
       exam_dday: daysUntil(certificate.exam_date, today),
-      selectable: status !== "closed",
+      selectable: canSelectCertificateRound(certificate, today),
     };
     groups.set(certificate.name, [...(groups.get(certificate.name) ?? []), round]);
   }

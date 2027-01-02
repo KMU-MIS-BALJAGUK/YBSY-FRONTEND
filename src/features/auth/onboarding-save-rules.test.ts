@@ -2,9 +2,16 @@ import { describe, expect, it } from "vitest";
 import { toOnboardingSaveMessage } from "./onboarding-save-rules";
 
 describe("온보딩 2단계 저장 오류 문구", () => {
-  it("어떤 오류든 아무것도 저장되지 않았다고 알려 줘요", () => {
-    for (const error of [new TypeError("x"), { code: "P0030" }, { code: "P0033" }, { code: "P0043" }, { code: "23514", message: "plans" }, new Error("x")]) {
+  it("서버가 거절한 요청은 저장되지 않았다고 알려 줘요", () => {
+    for (const error of [{ code: "P0030" }, { code: "P0033" }, { code: "P0043" }, { code: "23514", message: "plans" }]) {
       expect(toOnboardingSaveMessage(error)).toContain("아무것도 저장되지 않았");
+    }
+  });
+
+  it("응답을 받지 못하면 저장 여부를 확인하도록 안내해요", () => {
+    for (const error of [new TypeError("x"), new Error("x")]) {
+      expect(toOnboardingSaveMessage(error)).toContain("저장 여부를 확인");
+      expect(toOnboardingSaveMessage(error)).not.toContain("아무것도 저장되지 않았");
     }
   });
 

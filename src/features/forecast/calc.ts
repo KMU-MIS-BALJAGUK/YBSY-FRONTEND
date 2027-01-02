@@ -737,11 +737,11 @@ export const DEADLINE_ALERT_DAYS = 7;
 
 export type DeadlineCertificate = Pick<
   Certificate,
-  "id" | "name" | "round" | "apply_start" | "apply_end" | "exam_date" | "source_url"
+  "id" | "name" | "round" | "apply_start" | "apply_end" | "exam_date" | "source_url" | "registration_verified" | "apply_start_inferred" | "apply_end_inferred" | "owner_id" | "schedule_status" | "exam_end_date"
 >;
 
 /** upcoming 접수 전 / open 접수 중 / closed 접수 마감(선택 불가, FR-04-2) */
-export type ApplyStatus = "upcoming" | "open" | "closed";
+export type ApplyStatus = "upcoming" | "open" | "closed" | "unknown";
 
 export interface DeadlineAlert {
   certificate: DeadlineCertificate;
@@ -762,11 +762,35 @@ export function daysUntil(date: string, today: string): number {
   return Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000);
 }
 
+/** 마감일만 따로 신뢰할 수 있는지 판단한다. 시작일의 자동 채움 여부는 영향을 주지 않는다. */
+export function hasKnownApplyDeadline(
+  certificate: Pick<Certificate, "apply_end"> & Partial<Pick<Certificate, "owner_id" | "registration_verified" | "apply_end_inferred">>,
+): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(certificate.apply_end)) return false;
+  if (certificate.owner_id === null && certificate.registration_verified === false) return false;
+  if (certificate.apply_end_inferred === true) return false;
+  if (certificate.owner_id && certificate.apply_end_inferred === null) return false;
+  return true;
+}
+
 /** 회차의 접수 상태. 마감일 당일까지는 접수 중입니다. */
-export function applyStatus(certificate: Pick<Certificate, "apply_start" | "apply_end">, today: string): ApplyStatus {
+export function applyStatus(certificate: Pick<Certificate, "apply_start" | "apply_end"> & Partial<Pick<Certificate, "owner_id" | "registration_verified" | "apply_start_inferred" | "apply_end_inferred">>, today: string): ApplyStatus {
+  if (!certificate.apply_start || !certificate.apply_end ||
+      (certificate.owner_id === null && certificate.registration_verified === false) ||
+      certificate.apply_start_inferred === true || certificate.apply_end_inferred === true ||
+      (Boolean(certificate.owner_id) && (certificate.apply_start_inferred === null || certificate.apply_end_inferred === null))) return "unknown";
   if (today < certificate.apply_start) return "upcoming";
   if (today > certificate.apply_end) return "closed";
   return "open";
+}
+
+/** 공용 회차는 시험이 끝났거나 접수가 마감되면 새로 고를 수 없다. */
+export function canSelectCertificateRound(
+  certificate: Pick<Certificate, "exam_date" | "apply_start" | "apply_end" | "owner_id"> & Partial<Pick<Certificate, "exam_end_date" | "registration_verified" | "apply_start_inferred" | "apply_end_inferred">>,
+  today: string,
+): boolean {
+  if (certificate.owner_id) return true;
+  return (certificate.exam_end_date ?? certificate.exam_date) >= today && applyStatus(certificate, today) !== "closed";
 }
 
 /** "D-3", 당일은 "D-day", 지났으면 null */
@@ -795,7 +819,7 @@ export function upcomingDeadlines(
       apply_dday: daysUntil(certificate.apply_end, today),
       exam_dday: daysUntil(certificate.exam_date, today),
     }))
-    .filter((a) => a.apply_dday >= 0 && a.apply_dday <= withinDays)
+    .filter((a) => hasKnownApplyDeadline(a.certificate) && a.apply_dday >= 0 && a.apply_dday <= withinDays)
     .sort((a, b) => a.apply_dday - b.apply_dday);
 }
 
@@ -838,7 +862,7 @@ export function recommendRounds({ name, today, ...input }: RecommendRoundsInput)
   return input.certificates
     .filter((c) => c.name === name)
     .map((certificate) => ({ certificate, status: applyStatus(certificate, today), is_current: certificate.id === current?.certificate_id }))
-    .filter((c) => c.is_current || c.status !== "closed")
+    .filter((c) => c.is_current || (c.status !== "closed" && canSelectCertificateRound(c.certificate, today)))
     .map(({ certificate, status, is_current }) => {
       const prep_weeks = current?.prep_weeks ?? certificate.prep_weeks;
       const study_hours = current?.study_hours ?? certificate.default_study_hours;

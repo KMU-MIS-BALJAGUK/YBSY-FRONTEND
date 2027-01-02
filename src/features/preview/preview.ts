@@ -1,5 +1,6 @@
 // 사전 검토 (S-11, F-06) — 저장하지 않은 계획·자격증 회차를 더했을 때의 예보를 계산하고 문구를 만듭니다.
 // 계산은 calc.ts 의 함수만 쓰고, 서버는 부르지 않습니다 (FR-06-1, NFR-PERF-2).
+import type { Certificate } from "@/types/database";
 import {
   previewDraft,
   type Forecast,
@@ -21,7 +22,7 @@ export type PreviewDraft =
     }
   | {
       kind: "certificate";
-      certificate: ForecastCertificate;
+      certificate: ForecastCertificate & Partial<Pick<Certificate, "schedule_status" | "exam_end_date">>;
       prep_weeks: number;
       study_hours: number;
       /** 같은 자격증의 다른 회차로 바꾸는 경우 빠질 회차 id */

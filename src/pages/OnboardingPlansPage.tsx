@@ -11,7 +11,9 @@ import { FormAlert } from "@/features/auth/components/FormAlert";
 import { NativeSelect } from "@/features/auth/components/NativeSelect";
 import { toOnboardingSaveMessage } from "@/features/auth/onboarding-save-rules";
 import { clearOnboardingDraft, loadOnboardingDraft, ONBOARDING_PLANS_PATH, saveOnboardingDraft } from "@/features/auth/onboarding-draft";
+import { ForecastScheduleNotice } from "@/features/certificates/components/ForecastScheduleNotice";
 import { CatalogQuickPick } from "@/features/certificates/components/CatalogQuickPick";
+import { examScheduleText, isProvisionalExam, provisionalExamNotice } from "@/features/certificates/display";
 import { useForecastData } from "@/features/forecast/api";
 import { calculateForecast, TOTAL_WEEKS, weekDates, type ForecastInput } from "@/features/forecast/calc";
 import { BusyExplain } from "@/features/forecast/components/BusyExplain";
@@ -127,6 +129,7 @@ export default function OnboardingPlansPage() {
   }, [data.input, data.today, semesterStart, plans, certs, catalogById]);
   const forecast = useMemo(() => (previewInput ? calculateForecast(previewInput) : null), [previewInput]);
 
+  if (saving) return <FullScreenSpinner label="계획과 자격증을 저장하는 중" />;
   if (data.status === "loading") return <FullScreenSpinner />;
   if (data.status === "error") {
     return (
@@ -187,7 +190,6 @@ export default function OnboardingPlansPage() {
       navigate("/", { replace: true });
     } catch (error) {
       setSaveError(toOnboardingSaveMessage(error));
-    } finally {
       setSaving(false);
     }
   };
@@ -228,6 +230,10 @@ export default function OnboardingPlansPage() {
             </div>
             {forecast ? (
               <>
+                <ForecastScheduleNotice certificates={data.certificates} selections={[
+                  ...data.userCertificates,
+                  ...certs.filter((c) => c.certificate_id).map((c) => ({ certificate_id: c.certificate_id! })),
+                ]} />
                 <WindowedForecastChart
                   weeks={forecast.weeks}
                   availableHours={data.profile?.available_hours ?? 0}
@@ -390,8 +396,9 @@ export default function OnboardingPlansPage() {
                           <p className="min-w-0 flex-1 text-sm">
                             <span className="font-semibold">{catalog.name}</span> {catalog.round}
                             <span className="block text-xs text-muted-foreground">
-                              시험 {catalog.exam_date} · 접수 마감 {catalog.apply_end}
+                              {examScheduleText(catalog)} · {catalog.registration_verified === false ? "접수 일정 확인 필요" : `접수 마감 ${catalog.apply_end}`}
                             </span>
+                            {isProvisionalExam(catalog) && <span className="block text-xs text-muted-foreground">{provisionalExamNotice(catalog)}</span>}
                           </p>
                         ) : (
                           <Input

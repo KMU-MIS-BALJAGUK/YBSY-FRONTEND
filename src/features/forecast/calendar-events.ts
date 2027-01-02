@@ -10,6 +10,8 @@ export interface CertEvent {
   name: string;
   /** 회차 (예: "제60회") */
   round: string;
+  /** 사용자가 직접 입력한 시험일인지 여부. */
+  userEntered?: boolean;
 }
 
 export const CERT_EVENT_LABEL: Record<CertEventKind, string> = {
@@ -26,13 +28,13 @@ export const CERT_EVENT_SHORT: Record<CertEventKind, string> = {
 };
 
 /** 고른 자격증 회차의 접수 시작·접수 마감·시험일 (날짜 순, 같은 날은 시험 → 마감 → 시작) */
-export function certificateEvents(certificates: Pick<Certificate, "name" | "round" | "apply_start" | "apply_end" | "exam_date">[]): CertEvent[] {
+export function certificateEvents(certificates: (Pick<Certificate, "name" | "round" | "apply_start" | "apply_end" | "exam_date" | "registration_verified" | "apply_start_inferred" | "apply_end_inferred" | "schedule_status" | "exam_end_date"> & Partial<Pick<Certificate, "owner_id">>)[]): CertEvent[] {
   const order: Record<CertEventKind, number> = { exam: 0, apply_end: 1, apply_start: 2 };
   return certificates
     .flatMap((c) => [
-      { date: c.apply_start, kind: "apply_start" as const, name: c.name, round: c.round },
-      { date: c.apply_end, kind: "apply_end" as const, name: c.name, round: c.round },
-      { date: c.exam_date, kind: "exam" as const, name: c.name, round: c.round },
+      { date: (c.registration_verified === false && !c.owner_id) || c.apply_start_inferred === true || (Boolean(c.owner_id) && c.apply_start_inferred === null) ? "" : c.apply_start, kind: "apply_start" as const, name: c.name, round: c.round },
+      { date: (c.registration_verified === false && !c.owner_id) || c.apply_end_inferred === true || (Boolean(c.owner_id) && c.apply_end_inferred === null) ? "" : c.apply_end, kind: "apply_end" as const, name: c.name, round: c.round },
+      { date: (!c.owner_id && c.schedule_status && c.schedule_status !== "verified") || c.exam_end_date ? "" : c.exam_date, kind: "exam" as const, name: c.name, round: c.round, ...(c.owner_id ? { userEntered: true } : {}) },
     ])
     .filter((e) => /^\d{4}-\d{2}-\d{2}$/.test(e.date))
     .sort((a, b) => a.date.localeCompare(b.date) || order[a.kind] - order[b.kind]);

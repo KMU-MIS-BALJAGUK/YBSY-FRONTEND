@@ -37,4 +37,15 @@ describe("날씨 앱식 예보 문구 (10/28)", () => {
     expect(nextCertificateExam(mine, certificates, "2026-10-25")).toEqual({ name: "SQLD", days: 21 });
     expect(nextCertificateExam([], certificates, "2026-10-25")).toBeNull();
   });
+  it("미확정 일정과 시험 기간은 확정 시험 D-day로 표시하지 않는다", () => {
+    const mine = [{ certificate_id: "a" }, { certificate_id: "b" }, { certificate_id: "c" }];
+    const certs = [
+      { id: "a", name: "예상", exam_date: "2026-10-26", schedule_status: "estimated" as const },
+      { id: "b", name: "기간", exam_date: "2026-10-27", exam_end_date: "2026-11-03", schedule_status: "verified" as const },
+      { id: "c", name: "확정", exam_date: "2026-11-01", schedule_status: "verified" as const },
+    ];
+    expect(nextCertificateExam(mine, certs, "2026-10-25")).toEqual({ name: "확정", days: 7 });
+    expect(nextCertificateExam(mine.slice(0, 2), certs, "2026-10-25")).toBeNull();
+  });
+
 });

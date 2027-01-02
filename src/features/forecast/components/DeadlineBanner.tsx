@@ -14,7 +14,12 @@ export function DeadlineBanner({ deadlines, semesterStart }: Props) {
     <ul className="grid gap-2" aria-label="접수 마감 알림">
       {deadlines.map(({ certificate, apply_dday }) => {
         const examWeek = semesterWeekOf(certificate.exam_date, semesterStart);
-        const examText = examWeek ? `시험은 ${examWeek}주차` : `시험 ${certificate.exam_date.slice(5).replace("-", "/")}`;
+        const uncertain = certificate.schedule_status && certificate.schedule_status !== "verified";
+        const examText = uncertain
+          ? certificate.schedule_status === "estimated" ? "시험 일정 예상 · 확인 필요" : "시험 일정 확인 필요"
+          : certificate.exam_end_date
+            ? `시험 기간 ${certificate.exam_date}~${certificate.exam_end_date}`
+            : examWeek ? `시험은 ${examWeek}주차` : `시험 ${certificate.exam_date.slice(5).replace("-", "/")}`;
         const body = (
           <>
             <BellRing className="size-5 shrink-0 text-primary" aria-hidden="true" />

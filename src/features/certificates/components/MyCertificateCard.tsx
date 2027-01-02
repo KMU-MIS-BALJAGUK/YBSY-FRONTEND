@@ -5,7 +5,7 @@ import { FormAlert } from "@/features/auth/components/FormAlert";
 import { applyStatus, certificatePrepRange } from "@/features/forecast/calc";
 import type { Certificate, UserCertificate } from "@/types/database";
 import { toCertificateMessage, useDeleteOwnCertificate, useRemoveMyCertificate, useUpdateMyCertificate } from "../api";
-import { applyBadge, examLabel, prepSentence, prepWeeksLabel, validatePrep } from "../display";
+import { applyBadge, examLabel, isProvisionalExam, prepSentence, prepWeeksLabel, validatePrep } from "../display";
 import { ApplyBadge } from "./ApplyBadge";
 import { PrepInputs } from "./PrepInputs";
 import { PrepTimeline } from "./PrepTimeline";
@@ -60,7 +60,7 @@ export function MyCertificateCard({ mine, certificate, semesterStart, today, cur
       <dl className="grid grid-cols-3 gap-3 text-sm">
         <div className="grid gap-0.5">
           <dt className="text-muted-foreground">시험</dt>
-          <dd className="font-medium">{examLabel(certificate.exam_date, range, today).replace(/^시험 /, "")}</dd>
+          <dd className="font-medium">{examLabel(certificate.exam_date, range, today, certificate).replace(/^시험 /, "")}</dd>
         </div>
         <div className="grid gap-0.5">
           <dt className="text-muted-foreground">준비 기간</dt>
@@ -72,9 +72,10 @@ export function MyCertificateCard({ mine, certificate, semesterStart, today, cur
         </div>
       </dl>
 
-      <PrepTimeline range={range} currentWeek={currentWeek} />
+      {certificate.schedule_status && <p className="text-xs text-muted-foreground">최종 일정은 시행 기관에서 확인하세요.</p>}
+      <PrepTimeline range={range} currentWeek={currentWeek} provisional={isProvisionalExam(certificate)} />
       <p className={range.coverage === "out" ? "text-sm font-medium" : "text-[13px] text-muted-foreground"}>
-        {prepSentence(range, shownStudy, currentWeek)}
+        {prepSentence(range, shownStudy, currentWeek, certificate)}
       </p>
 
       {error ? <FormAlert>{toCertificateMessage(error)}</FormAlert> : null}

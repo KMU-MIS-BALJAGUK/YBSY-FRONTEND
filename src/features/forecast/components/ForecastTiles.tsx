@@ -9,7 +9,7 @@ type Props = {
   /** 기준 주 (이번 주, 학기 밖이면 1주차) */
   week: number;
   /** 내 자격증 중 가장 가까운 시험 (없으면 null) */
-  nextExam: { name: string; days: number } | null;
+  nextExam: { name: string; days: number; userEntered?: boolean; examDate?: string } | null;
   /** 학기 시험 주간 중 다음 것 (없으면 null) */
   nextSemesterExam: { label: string; week: number } | null;
   /** 가장 가까운 접수 마감 (없으면 null) */
@@ -28,7 +28,7 @@ export function ForecastTiles({ forecast, week, nextExam, nextSemesterExam, next
     {
       label: "다가오는 시험",
       value: nextExam
-        ? `${nextExam.name} ${formatDday(nextExam.days)}`
+        ? `${nextExam.name} ${formatDday(nextExam.days)}${nextExam.userEntered ? ` (직접 입력: ${nextExam.examDate})` : ""}`
         : nextSemesterExam
           ? `${nextSemesterExam.label} · ${nextSemesterExam.week}주차`
           : "없어요",

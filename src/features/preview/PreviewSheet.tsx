@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useForecastData } from "@/features/forecast/api";
+import { ForecastScheduleNotice } from "@/features/certificates/components/ForecastScheduleNotice";
 import { TOTAL_WEEKS, type Forecast, type Weather } from "@/features/forecast/calc";
 import { formatDuration, formatHours, WEATHER_STYLE } from "@/features/forecast/weather";
 import { useIsDesktop } from "@/lib/use-media-query";
@@ -145,6 +146,12 @@ function PreviewBody({ title, draft, onConfirm, onCancel, confirmLabel, pending 
             ) : null}
           </p>
 
+          <ForecastScheduleNotice
+            certificates={draft?.kind === "certificate" ? [...data.certificates, draft.certificate] : data.certificates}
+            selections={draft?.kind === "certificate"
+              ? [...data.userCertificates.filter((c) => c.certificate_id !== draft.replaceCertificateId), { certificate_id: draft.certificate.id }]
+              : data.userCertificates}
+          />
           <OverlayChart
             before={result.before}
             after={result.after}

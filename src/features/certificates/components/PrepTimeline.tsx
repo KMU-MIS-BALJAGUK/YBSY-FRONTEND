@@ -9,16 +9,19 @@ type Props = {
   /** 오늘이 몇 주차인지 (학기 밖이면 null) */
   currentWeek: number | null;
   className?: string;
+  /** 시험일이 확정되지 않았으면 표시된 주차는 예보 계산 기준이다. */
+  provisional?: boolean;
 };
 
 /** 16주 위에 준비 기간(연한 칸)·시험 주(진한 칸)·이번 주를 표시 (FR-04-3, FR-04-6) */
-export function PrepTimeline({ range, currentWeek, className }: Props) {
+export function PrepTimeline({ range, currentWeek, className, provisional = false }: Props) {
   const prep = new Set(range.weeks);
   const examInSemester = range.exam_week >= 1 && range.exam_week <= TOTAL_WEEKS;
+  const examWeekLabel = provisional ? `예보 기준 ${range.exam_week}주차` : `시험 ${range.exam_week}주차`;
   const label =
     range.coverage === "out"
       ? "이번 학기 16주에는 준비 기간이 없어요."
-      : `16주 중 준비 기간 ${prepWeeksLabel(range)}${examInSemester ? `, 시험 ${range.exam_week}주차` : ""}`;
+      : `16주 중 준비 기간 ${prepWeeksLabel(range)}${examInSemester ? `, ${examWeekLabel}` : ""}`;
 
   return (
     <div className={className}>
@@ -48,7 +51,7 @@ export function PrepTimeline({ range, currentWeek, className }: Props) {
         {examInSemester ? (
           <li className="inline-flex items-center gap-1.5">
             <span className="size-2.5 rounded-sm bg-ink" />
-            시험 {range.exam_week}주차
+            {examWeekLabel}
           </li>
         ) : null}
         {currentWeek ? (
