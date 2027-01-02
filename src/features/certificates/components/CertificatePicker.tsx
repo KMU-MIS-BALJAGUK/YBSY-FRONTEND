@@ -217,7 +217,7 @@ function RoundDetail({ group, mine, semesterStart, today, currentWeek, onAdded }
               <span className="min-w-0 flex-1">
                 <span className="block font-medium">{r.certificate.round}</span>
                 <span className="block text-[13px]">
-                  {isMine ? "지금 고른 회차" : r.selectable ? examLabel(r.certificate.exam_date, rRange, today, r.certificate) : "접수 마감됨 · 고를 수 없어요"}
+                  {isMine ? "지금 고른 회차" : r.selectable ? examLabel(r.certificate.exam_date, rRange, today, r.certificate) : (r.certificate.exam_end_date ?? r.certificate.exam_date) < today ? "시험 종료됨 · 고를 수 없어요" : "접수 마감됨 · 고를 수 없어요"}
                 </span>
               </span>
             </label>

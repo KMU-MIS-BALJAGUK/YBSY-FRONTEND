@@ -30,6 +30,18 @@ describe("자격증 검색 (FR-04-1, FR-04-2, FR-04-4)", () => {
     expect([r63.status, r63.selectable, r63.apply_dday, r63.exam_dday]).toEqual(["open", true, 3, 32]);
   });
 
+  it("접수 미확정 공용 회차는 시험 종료일을 포함해 지난 뒤 선택할 수 없다", () => {
+    const base = { ...certificates[0], name: "시험", owner_id: null, registration_verified: false, apply_start: "", apply_end: "" };
+    const rounds = [
+      { ...base, id: "past", exam_date: "2026-08-22", exam_end_date: null },
+      { ...base, id: "ongoing", exam_date: "2026-12-20", exam_end_date: "2026-12-30" },
+      { ...base, id: "today", exam_date: "2026-12-29", exam_end_date: null },
+      { ...base, id: "personal", owner_id: "user", exam_date: "2026-08-22" },
+    ];
+    const result = searchCertificates(rounds, "시험", "2026-12-29")[0].rounds;
+    expect(Object.fromEntries(result.map((r) => [r.certificate.id, r.selectable]))).toEqual({ past: false, ongoing: true, today: true, personal: true });
+  });
+
   it("없는 자격증은 빈 목록", () => {
     expect(searchCertificates(certificates, "없는자격증", DEMO_TODAY)).toEqual([]);
   });

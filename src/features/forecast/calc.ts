@@ -784,6 +784,15 @@ export function applyStatus(certificate: Pick<Certificate, "apply_start" | "appl
   return "open";
 }
 
+/** 공용 회차는 시험이 끝났거나 접수가 마감되면 새로 고를 수 없다. */
+export function canSelectCertificateRound(
+  certificate: Pick<Certificate, "exam_date" | "apply_start" | "apply_end" | "owner_id"> & Partial<Pick<Certificate, "exam_end_date" | "registration_verified" | "apply_start_inferred" | "apply_end_inferred">>,
+  today: string,
+): boolean {
+  if (certificate.owner_id) return true;
+  return (certificate.exam_end_date ?? certificate.exam_date) >= today && applyStatus(certificate, today) !== "closed";
+}
+
 /** "D-3", 당일은 "D-day", 지났으면 null */
 export function formatDday(days: number): string | null {
   if (days < 0) return null;
@@ -853,7 +862,7 @@ export function recommendRounds({ name, today, ...input }: RecommendRoundsInput)
   return input.certificates
     .filter((c) => c.name === name)
     .map((certificate) => ({ certificate, status: applyStatus(certificate, today), is_current: certificate.id === current?.certificate_id }))
-    .filter((c) => c.is_current || c.status !== "closed")
+    .filter((c) => c.is_current || (c.status !== "closed" && canSelectCertificateRound(c.certificate, today)))
     .map(({ certificate, status, is_current }) => {
       const prep_weeks = current?.prep_weeks ?? certificate.prep_weeks;
       const study_hours = current?.study_hours ?? certificate.default_study_hours;

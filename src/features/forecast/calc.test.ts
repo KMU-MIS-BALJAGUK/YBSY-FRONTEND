@@ -248,6 +248,33 @@ describe("시험 회차 추천 (F-09, FR-09-1)", () => {
     expect(recs.map((r) => [r.certificate.round, r.storm_weeks, r.is_current])).toEqual([["제13회 실기", 0, false]]);
   });
 
+  it("접수 미확정이어도 지난 공용 시험은 추천하지 않고 기존 선택은 비교용으로 유지한다", () => {
+    const base = certificates.find((c) => c.name === "정보처리기사")!;
+    const rounds = [
+      { ...base, id: "past", owner_id: null, registration_verified: false, apply_start: "", apply_end: "", exam_date: "2026-08-22", exam_end_date: null },
+      { ...base, id: "ongoing", owner_id: null, registration_verified: false, apply_start: "", apply_end: "", exam_date: "2026-12-20", exam_end_date: "2026-12-30" },
+    ];
+    const args = { ...inputOf(empty), certificates: rounds, name: base.name, today: "2026-12-29" };
+    expect(recommendRounds(args).map((r) => r.certificate.id)).toEqual(["ongoing"]);
+    const selected = { certificate_id: "past", prep_weeks: 4, study_hours: 6 };
+    const result = recommendRounds({ ...args, userCertificates: [selected] });
+    expect(result.find((r) => r.certificate.id === "past")?.is_current).toBe(true);
+  });
+
+  it("직접 입력 회차는 접수 마감 시 추천에서 제외하되 기존 선택은 유지한다", () => {
+    const base = certificates.find((c) => c.name === "정보처리기사")!;
+    const rounds = [
+      { ...base, id: "closed-custom", owner_id: "user", apply_start: "2026-12-01", apply_end: "2026-12-10", exam_date: "2027-01-10" },
+      { ...base, id: "open-custom", owner_id: "user", apply_start: "2026-12-20", apply_end: "2026-12-30", exam_date: "2027-01-11" },
+      { ...base, id: "unknown-custom", owner_id: "user", apply_start: "", apply_end: "", exam_date: "2027-01-12" },
+    ];
+    const args = { ...inputOf(empty), certificates: rounds, name: base.name, today: "2026-12-29" };
+    expect(recommendRounds(args).map((r) => r.certificate.id).sort()).toEqual(["open-custom", "unknown-custom"]);
+    const selected = { certificate_id: "closed-custom", prep_weeks: 4, study_hours: 6 };
+    const result = recommendRounds({ ...args, userCertificates: [selected] });
+    expect(result.find((r) => r.certificate.id === "closed-custom")?.is_current).toBe(true);
+  });
+
   it("고를 수 있는 회차가 없으면 빈 목록", () => {
     expect(recommendRounds({ ...inputOf(empty), certificates, name: "유통관리사 2급", today: DEMO_TODAY })).toEqual([]);
   });

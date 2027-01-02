@@ -1,7 +1,7 @@
 import type { Certificate, UserCertificate } from "@/types/database";
 import { isProvisionalExam, provisionalExamNotice } from "../display";
 
-type ForecastSchedule = Pick<Certificate, "id" | "name" | "exam_date"> & Partial<Pick<Certificate, "schedule_status" | "exam_end_date">>;
+type ForecastSchedule = Pick<Certificate, "id" | "name" | "exam_date"> & Partial<Pick<Certificate, "schedule_status" | "exam_end_date" | "owner_id">>;
 
 type Props = {
   certificates: ForecastSchedule[];
@@ -13,7 +13,7 @@ export function ForecastScheduleNotice({ certificates, selections }: Props) {
   const selected = new Set(selections.map((s) => s.certificate_id));
   const seen = new Set<string>();
   const provisional = certificates.filter((c) => {
-    if (!selected.has(c.id) || seen.has(c.id) || !isProvisionalExam(c)) return false;
+    if (c.owner_id || !selected.has(c.id) || seen.has(c.id) || !isProvisionalExam(c)) return false;
     seen.add(c.id);
     return true;
   });

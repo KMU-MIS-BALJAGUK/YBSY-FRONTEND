@@ -49,6 +49,7 @@ describe("미확정 자격증 시험 기간 표시", () => {
     expect(html).toContain("정보처리기사: 예보는 시험 기간의 시작일 2027-02-12 기준");
     expect(html.match(/정보처리기사/g)).toHaveLength(1);
     expect(renderToStaticMarkup(<ForecastScheduleNotice certificates={[base]} selections={[]} />)).toBe("");
+    expect(renderToStaticMarkup(<ForecastScheduleNotice certificates={[{ ...base, owner_id: "user", exam_end_date: null }]} selections={[{ certificate_id: "1" }]} />)).toBe("");
     expect(renderToStaticMarkup(<ForecastScheduleNotice certificates={[{ ...base, schedule_status: "verified", exam_end_date: null }]} selections={[{ certificate_id: "1" }]} />)).toBe("");
   });
 
